@@ -1,0 +1,24 @@
+services:
+  curiosity:
+    build:
+      context: .
+      args:
+        # Pass the UID and GID from the environment to the Dockerfile build
+        MY_UID: ${MY_UID:-1000}
+        MY_GID: ${MY_GID:-1000}
+    #image: curiosity
+    command: /workspace/entrypoint.sh
+    working_dir: /workspace
+    user: "${MY_UID:-1000}:${MY_GID:-1000}"
+    volumes:
+      - .:/workspace
+      # - ${STORE}/datasets:/datasets
+      # - ${STORE}/models:/models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              #count: all
+              device_ids: ['0'] # This selects the first GPU
+              capabilities: [gpu]

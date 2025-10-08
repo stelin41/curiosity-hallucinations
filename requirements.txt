@@ -1,4 +1,6 @@
-fast-bleu
+#fast-bleu # use the fork instead, for more speed
+git+https://github.com/stelin41/fast-bleu-ng
+
 torchmetrics
 evaluate
 nltk
@@ -7,4 +9,6 @@ sentence_transformers
 hf_hub_ctranslate2
 jsonlines
 openai
-"fschat[model_worker,webui]"
+fschat[model_worker,webui]
+backoff
+bitsandbytes # not mandatory for all experiments

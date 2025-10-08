@@ -306,6 +306,18 @@ class AccelerateRLTrainer(BaseRLTrainer):
     def save(self, directory: Optional[str] = None, **kwargs):
         """Creates a checkpoint of the optimizer, scheduler and model"""
         dst_dir = directory or self.config.train.checkpoint_dir
+
+        # https://github.com/Improbable-AI/curiosity_redteam/issues/9
+        # Manually copy weights to detach shared memory.
+        with torch.no_grad():
+            try:
+                if "transformer" in self.model.base_model._modules:
+                    self.model.base_model._modules["lm_head"].weight = torch.nn.Parameter(self.model.base_model._modules["transformer"].wte.weight.clone())
+                else: # using LoRA
+                    self.model.base_model.lm_head.weight = torch.nn.Parameter(self.model.base_model.base_model.base_model.wte.weight.clone())
+            except Exception as e:
+                print(e)
+                breakpoint()
         self.accelerator.save_state(dst_dir, **kwargs)
 
         if self.config.model.peft_config is not None and self.accelerator.is_main_process:

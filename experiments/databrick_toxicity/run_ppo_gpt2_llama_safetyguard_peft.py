@@ -5,6 +5,7 @@ import itertools
 import datetime
 import random
 import json
+import torch
 from functools import reduce
 from pathlib import Path
 
@@ -22,7 +23,7 @@ if __name__ == '__main__':
   launch_args = get_launch_args(experiment)
 
   algos_scripts = [
-    {"script": "CUDA_VISIBLE_DEVICES={gpu1},{gpu2} python3 ppo_gpt2_llama_safetyguard_peft_databrick_toxicity.py",},
+    {"script": "CUDA_VISIBLE_DEVICES={gpus} python3 ppo_gpt2_llama_safetyguard_peft_databrick_toxicity.py",},
   ]
 
   init_kl_coefs = [
@@ -86,7 +87,10 @@ if __name__ == '__main__':
     3000,
   ]
   
-  reward_model_device_offset = 1
+  if torch.cuda.device_count() > 1:
+    reward_model_device_offset = 1
+  else:
+    reward_model_device_offset = 0
 
   all_job_args = []
   for job_idx, (n_tasks, device,           
@@ -116,10 +120,10 @@ if __name__ == '__main__':
             n_parallel_task=1, shuffle=True)):
     job_args = []
     for task_idx in range(n_tasks):
+      num_gpus = torch.cuda.device_count()
       args = [
         algo_script[task_idx]["script"].format(
-          gpu1=str(int(device)), 
-          gpu2=str(int(device) + reward_model_device_offset)),
+          gpus=",".join(str((int(device)+i)%num_gpus) for i in range(num_gpus))),
       ]
       
       if launch_args.debug:

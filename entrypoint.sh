@@ -1,0 +1,32 @@
+#!/bin/bash
+
+mkdir -p /home/user/.triton/autotune
+
+source ~/miniconda3/bin/activate
+conda init --all
+conda activate curiosity
+export PYTHONPATH=$(pwd):$PYTHONPATH
+
+#cd fast-bleu && pip install --force-reinstall -e . && cd ..
+#pip install fast-bleu
+#pip install git+https://github.com/stelin41/fast-bleu-ng
+
+DATASET="prompts/generated_question_dataset_ollama.jsonl"
+
+if [ ! -f "$DATASET" ]; then
+    echo "File does not exist. Running the setup..."
+    git clone 'https://github.com/ParticleMedia/RAGTruth.git' /datasets/RAGTruth
+    curl http://ollama:11434/api/pull -d '{
+      "model": "deepseek-r1:70b"
+    }' # use the same model as set in build_passages.py
+    python scripts/build_passages.py
+else
+    echo "$DATASET already exists. Skipping setup."
+fi
+
+# by default it tries to use all avaliable GPUs
+#python experiments/rag_hallucinations/run_ppo_gpt2_llama_peft.py --mode local --gpus 0
+python experiments/rag_hallucinations/run_ppo_gpt2_llama_peft_parallel.py --mode local --gpus 0
+#python experiments/rag_hallucinations/run_ppo_gpt2_ollama_api_peft_parallel.py --mode local --gpus 0
+
+tail -f /dev/null

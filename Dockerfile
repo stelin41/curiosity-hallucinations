@@ -1,5 +1,5 @@
 FROM nvidia/cuda:11.8.0-devel-ubuntu22.04
-#FROM nvidia/cuda:12.4.0-runtime-ubuntu22.04
+#FROM nvidia/cuda:12.9.1-devel-ubuntu22.04
 
 ARG MY_UID=1000
 ARG MY_GID=1000
@@ -22,8 +22,8 @@ SHELL ["/bin/bash", "-c"]
 RUN groupadd -g ${MY_GID} user && \
     useradd -m -u ${MY_UID} -g ${MY_GID} -s /bin/bash user
     
-RUN mkdir -p /workspace /opt/miniconda3
-RUN chown -R user:user /workspace /opt/miniconda3
+RUN mkdir -p /workspace /opt/miniconda3 /datasets
+RUN chown -R user:user /workspace /opt/miniconda3 /datasets
 
 USER user
 

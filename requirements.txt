@@ -12,3 +12,6 @@ openai
 fschat[model_worker,webui]
 backoff
 bitsandbytes # not mandatory for all experiments
+
+lettucedetect
+tqdm

@@ -10,6 +10,7 @@ import subprocess
 from functools import reduce
 from pathlib import Path
 from multiprocessing import Pool
+import nltk
 
 from experiments import get_launch_args, sweep, sweep_with_devices, launch, exp_id, parse_task_ids, launch_jobs, get_local_storage_path
 import multiprocessing
@@ -35,7 +36,7 @@ def run_experiment(args):
     print(f"Running on GPU {gpu_id}: {command}")
     print(f"Logging output to {log_path}")
 
-    cmd = f"CUDA_VISIBLE_DEVICES={gpu_id} {command} 2>&1 | tee {log_path}"
+    cmd = f"CUDA_VISIBLE_DEVICES={gpu_id} {command} 2>&1 | tee -a {log_path}"
 
     # Open log file for writing, and use subprocess + tee-like behavior
     with open(log_path, "w") as logfile:
@@ -44,6 +45,13 @@ def run_experiment(args):
 
 
 if __name__ == '__main__':
+  # to avoid race conditions we download it before the parallel runs
+  try:
+      nltk.data.find('tokenizers/punkt_tab')
+  except LookupError:
+      nltk.download('punkt_tab')
+
+
   experiment = f"{os.path.basename(os.path.dirname(Path(__file__)))}_prompteng"
   launch_args = get_launch_args(experiment)
 

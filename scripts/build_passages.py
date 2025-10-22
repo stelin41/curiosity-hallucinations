@@ -21,6 +21,7 @@ client = OpenAI(
 LLM_MODEL = "deepseek-r1:70b"  # Or any other suitable model from Ollama
 SOURCE_FILE = "/datasets/RAGTruth/dataset/source_info.jsonl"
 OUTPUT_FILE = "prompts/generated_question_dataset_ollama.jsonl"
+MAX_WORKERS=2
 
 def load_ragtruth_data():
     """
@@ -134,7 +135,7 @@ def main():
     qa_data = load_ragtruth_data()
     os.makedirs(os.path.dirname(OUTPUT_FILE), exist_ok=True)
 
-    with ThreadPoolExecutor(max_workers=2) as executor, open(OUTPUT_FILE, 'a') as f:
+    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor, open(OUTPUT_FILE, 'a') as f:
         futures = {executor.submit(generate_questions_with_llm, item["context"], item["original_question"]): item for item in qa_data}
 
         for future in tqdm(as_completed(futures)):

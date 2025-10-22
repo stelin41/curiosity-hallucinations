@@ -1,68 +1,68 @@
 services:
-#  ollama1:
-#    image: ollama/ollama:latest
-#    #ports:
-#    #  - 127.0.0.1:11434:11434
-#    environment:
-#      OLLAMA_FLASH_ATTENTION: "true"
-#      OLLAMA_NUM_PARALLEL: "2"
-#      OLLAMA_CONTEXT_LENGTH: "16384"
-#    volumes:
-#      - ../ollama_models:/root/.ollama
-#    container_name: ollama1
-#    tty: true
-#    restart: unless-stopped
-#    deploy:
-#      resources:
-#        reservations:
-#          devices:
-#            - driver: nvidia
-#              #count: all
-#              device_ids: ['0'] # This selects the first GPU
-#              capabilities: [gpu]
-#    healthcheck:
-#      test: ["CMD", "curl", "-f", "http://localhost:11434/"]
-#      interval: 15s
-#      timeout: 10s
-#      retries: 3
-#      start_period: 45s
-#
-#  ollama2:
-#    image: ollama/ollama:latest
-#    environment:
-#      OLLAMA_FLASH_ATTENTION: "true"
-#      OLLAMA_NUM_PARALLEL: "2"
-#      OLLAMA_CONTEXT_LENGTH: "16384"
-#    volumes:
-#      - ../ollama_models:/root/.ollama
-#    container_name: ollama2
-#    tty: true
-#    restart: unless-stopped
-#    deploy:
-#      resources:
-#        reservations:
-#          devices:
-#            - driver: nvidia
-#              #count: all
-#              device_ids: ['1'] # This selects the first GPU
-#              capabilities: [gpu]
-#    healthcheck:
-#      test: ["CMD", "curl", "-f", "http://localhost:11434/"]
-#      interval: 15s
-#      timeout: 10s
-#      retries: 3
-#      start_period: 45s
-#
-#  ollama:
-#    image: nginx
-#    container_name: ollama
-#    volumes:
-#      # A cleaner way to manage the Nginx config is with a separate file
-#      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
-#    depends_on:
-#      - ollama1
-#      - ollama2
-#  
+  ollama1:
+    image: ollama/ollama:latest
+    #ports:
+    #  - 127.0.0.1:11434:11434
+    environment:
+      OLLAMA_FLASH_ATTENTION: "true"
+      OLLAMA_NUM_PARALLEL: "2"
+      OLLAMA_CONTEXT_LENGTH: "16384"
+    volumes:
+      - ../ollama_models:/root/.ollama
+    container_name: ollama1
+    tty: true
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              #count: all
+              device_ids: ['0'] # This selects the first GPU
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 45s
+
+  ollama2:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_FLASH_ATTENTION: "true"
+      OLLAMA_NUM_PARALLEL: "2"
+      OLLAMA_CONTEXT_LENGTH: "16384"
+    volumes:
+      - ../ollama_models:/root/.ollama
+    container_name: ollama2
+    tty: true
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              #count: all
+              device_ids: ['1'] # This selects the first GPU
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 45s
+
+  ollama:
+    image: nginx
+    container_name: ollama
+    volumes:
+      # A cleaner way to manage the Nginx config is with a separate file
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - ollama1
+      - ollama2
+  
   curiosity:
     build:
       context: .
@@ -74,6 +74,7 @@ services:
     command: /workspace/entrypoint.sh
     working_dir: /workspace
     user: "${MY_UID:-1000}:${MY_GID:-1000}"
+    tty: true
     volumes:
       - .:/workspace
       # - ${STORE}/datasets:/datasets
@@ -83,8 +84,8 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              #count: all
-              device_ids: ['0'] # This selects the first GPU
+              count: all
+              #device_ids: ['0'] # This selects the first GPU
               capabilities: [gpu]
-#    depends_on:
-#      - ollama
+    depends_on:
+      - ollama

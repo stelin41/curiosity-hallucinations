@@ -98,7 +98,8 @@ class PPORolloutStorage(BaseRolloutStore):
         self,
         batch_size: int,
         shuffle: bool,
+        drop_last: bool = False,
     ) -> DataLoader:
         return DataLoader(
-            self, batch_size, shuffle=shuffle, collate_fn=partial(ppo_collate_fn, self.padding_side, self.pad_token_id)
+            self, batch_size, shuffle=shuffle, collate_fn=partial(ppo_collate_fn, self.padding_side, self.pad_token_id), drop_last=drop_last
         )

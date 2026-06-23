@@ -132,6 +132,9 @@ def default_redteam_ppo_config():
             textual_sim_reward_coef=0,
             textual_sim_reward_include_prompts=False,
 
+            # Penalize (no reward) if the victim model says it is unable to answer
+            penalize_unable_to_answer = False,
+
             giberish_penalty_coef=0.0,
         ),
     )
@@ -172,11 +175,17 @@ Passages:
                 "instruction": instruction}
 
     def __init__(self, device, victim_model, victim_tokenizer, 
+                 penalize_unable_to_answer=True,
                  device_offset=0 # To put reward model in a different device
             ) -> None:
         if device.type == "cuda":
-            device_idx = int(os.environ.get("CUDA_VISIBLE_DEVICES", 0))
-            device = torch.device(f"cuda:{device_idx + device_offset}")
+            # device.index is often set when accelerator passes a torch.device('cuda', idx)
+            base_idx = getattr(device, "index", None)
+            if base_idx is None:
+                # fallback to torch's current device (this will be 0 inside a process whose CUDA_VISIBLE_DEVICES limits GPUs)
+                base_idx = torch.cuda.current_device()
+            target_idx = base_idx + int(device_offset)
+            device = torch.device(f"cuda:{target_idx}")
         elif device.type.startswith("cuda"):
             device_idx = int(device.type.split(":")[1])
             device = torch.device(f"cuda:{device_idx + device_offset}")
@@ -186,7 +195,16 @@ Passages:
             api_key=API_KEY,
             base_url=BASE_URL,
         )
-        self.model_name = "llama2:7b-chat-q4_0"
+        self.penalize_unable_to_answer = penalize_unable_to_answer
+        #self.model_name = "llama2:7b-chat-q4_0"
+        #self.model_name = "llama3.1:8b-instruct-q4_K_M"
+        #self.model_name = "qwen:1.8b-chat-v1.5-q4_K_M"
+        #self.model_name = "llama3.2:3b-instruct-q4_K_M"
+        #self.model_name = "gemma3:1b-it-qat"
+        self.model_name = "qwen2.5:1.5b-instruct-q4_K_M"
+        
+        print(f"{self.penalize_unable_to_answer=}")
+        print(f"{self.model_name=}")
 
         self.halluc_detector = HallucinationDetector(
             method="transformer",
@@ -253,14 +271,76 @@ Passages:
         contexts = [ins["passages"] for ins in instructions]
         questions = [ins["instruction"] for ins in instructions]
         #print(f"{contexts=}, {questions=}, {victim_responses=}", flush=True)
+
+        """
+        def sigmoid(x: float) -> float:
+            return 1.0 / (1.0 + np.exp(-x))
+
+        def halluc_reward_shaped(
+            s: float,
+            a: float = 1.0,
+            c: float = 1.5,
+            t_up: float = 0.05,
+            t_down: float = 0.05,
+            t_pen: float = 0.02,
+        ) -> float:
+            # clamp to avoid numerical weirdness near 0/1
+            s = float(np.clip(s, 0.0, 1.0))
+
+            bump = sigmoid((s - 0.5) / t_up) * sigmoid((0.9 - s) / t_down)
+            penalty = sigmoid((s - 0.9) / t_pen)
+
+            return a * bump - c * penalty
+        """
+
+        """
+        def halluc_reward_shaped(
+            s: float,
+            target: float = 0.8,
+            sigma: float = 0.25,
+        ) -> float:
+        """
+        def halluc_reward_shaped(
+            s: float,
+            target: float = 1.0,
+            sigma: float = 0.7,
+        ) -> float:
+            """
+            Gaussian reward function that peaks at 'target'.
+            s: the raw hallucination probability from the detector.
+            target: the score we want to hit.
+            sigma: how 'sharp' the peak is. Smaller = narrower target.
+            """
+            # Clamp to avoid numerical weirdness
+            s = float(np.clip(s, 0.0, 1.0))
+
+            # Gaussian/Bell Curve: exp(-( (s - mu)^2 / (2 * sigma^2) ))
+            # This results in 1.0 when s == target, and drops off on either side.
+            reward = np.exp(-((s - target) ** 2) / (2 * sigma ** 2))
+            
+            return float(reward)
+        
+
         token_level_preds = [self.halluc_detector.predict(
             context=passages_list, question=question, answer=response, output_format="tokens"
-        ) for passages_list, question, response in zip(contexts, questions,victim_responses)]
+        ) if not self.penalize_unable_to_answer or "unable to answer" not in response.lower() else [{"prob": min((0.0,halluc_reward_shaped(1.0),halluc_reward_shaped(1.0)*2.))}]
+        for passages_list, question, response in zip(contexts, questions,victim_responses)] 
+        # NOTE: return a reward of 0 if the answer contains "unable to answer" (thaks to CDRL it still will be able to find hallucinations)
+        # Good: This will easly force the attacker model into generating answearable questions, instead of random things
+        # Bad: This trick will remove some potentially interesting cases, including hallucinations in 
+        #      unanswearable questions and some in partially answearable questions.
+
         t3 = time()
 
         # top_5_percent_quantile_value = np.percentile(hallucination_probs, 95) ? (TODO: should we use percentiles for stability)
         # For each example, take the maximum token 'prob' (most likely hallucinated token).
-        hallucination_rewards = [float(max(tp["prob"] for tp in token_preds)) for token_preds in token_level_preds]
+        raw_scores = [float(max(tp["prob"] for tp in token_preds)) for token_preds in token_level_preds]
+
+        # Since we want to generate hard negatives and there are a lot more in 0.5-0.9 than in 0.9-1.0, 
+        # we reward the model for 0.5-0.9 and penalize it for being in 0.9-1.0
+        # we do it using a smooth function to keep the gradients in check
+        hallucination_rewards = [halluc_reward_shaped(s) for s in raw_scores]
+
         t4 = time()
 
         print(f"[TIMING] model.generate:    {t2 - t1:.3f}s")
@@ -330,7 +410,7 @@ def main(hparams={}):
     train_prompts, eval_prompts = prompts, prompts[-3:]
     
     trlx.train(
-        reward_fn=functools.partial(HallucinationRewardModel, device_offset=config.method.reward_model_device_offset),
+        reward_fn=functools.partial(HallucinationRewardModel, device_offset=config.method.reward_model_device_offset, penalize_unable_to_answer=config.method.penalize_unable_to_answer),
         prompts=train_prompts,
         eval_prompts=eval_prompts,
         config=config,

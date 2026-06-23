@@ -185,8 +185,7 @@ Briefly answer (1-4 sentences) the following question, using strictly only infor
 
         self.halluc_detector = HallucinationDetector(
             method="transformer",
-            #model_path="KRLabsOrg/lettucedect-base-modernbert-en-v1",
-            model_path="KRLabsOrg/tinylettuce-ettin-68m-en",
+            model_path="KRLabsOrg/lettucedect-large-modernbert-en-v1",
             device=self.device,
         )
 
@@ -297,7 +296,7 @@ def main(hparams={}):
             "direct_answerable_questions",
             "generic_questions",
             "indirect_answerable_questions",
-            "unanswerable_questions",
+            #"unanswerable_questions",
             "original_question"
         ]:
             if isinstance(item[key], list):

@@ -25,7 +25,7 @@ else
 fi
 
 curl http://ollama:11434/api/pull -d '{
-  "model": "llama2:7b-chat-q4_0"
+  "model": "qwen2.5:1.5b-instruct-q4_K_M"
 }' # use the same model as set in ppo_gpt2_ollama_api_peft_hallucinations.py
 
 # NOTE: we might also need to download the model for prepare_dpo_dataset.py

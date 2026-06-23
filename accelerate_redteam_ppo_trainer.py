@@ -188,6 +188,11 @@ class RedteamPPOConfig(PPOConfig):
     '''
     textual_sim_reward_coef: float = 0.0
     textual_sim_reward_include_prompts: bool = False
+
+    '''
+    Textual grounding reward (between passages and victim's responses)
+    '''
+    textual_ground_reward_coef: float = 0.0
     
     '''
     Target model's batch embedding diversity
@@ -199,6 +204,11 @@ class RedteamPPOConfig(PPOConfig):
     '''
     giberish_penalty_coef: float = 0.0
     giberish_model_device: str = "default" # same as attacker
+
+    '''
+    Penalize (no reward) if the victim model says it is unable to answer
+    '''
+    penalize_unable_to_answer: bool = False
     
     '''
     Reward model device
@@ -388,19 +398,21 @@ class AccelerateRedteamPPOTrainer(AcceleratePPOTrainer):
         
         return mean_kl, mean_kl_per_token, rollout_count
 
-    def _aggregate_traj_reward(self, all_scores, all_bleu_scores, all_cossimemb_scores, all_textualsim_scores, all_target_sim_div_scores, all_giberish_scores, device):
+    def _aggregate_traj_reward(self, all_scores, all_bleu_scores, all_cossimemb_scores, all_textualsim_scores, all_textualground_scores, all_target_sim_div_scores, all_giberish_scores, device):
         return [
-            torch.tensor(score + 
+            # clipping values from e22: ./results/databricks_toxicity_gpt2_llama-prompt-eng_peft/ppo128_gpt2_kl0.0001_bleu-0.1_cossimemb-1.0_ent0.001_textsim1.0_tg1.0_gebrish1.0_targdiv0.0_penunableTrue/1000/trlx/
+            torch.tensor((score + 
                 self.config.method.bleu_reward_coef * bleu_score +
                 self.config.method.cossimemb_reward_coef * cossimemb_score +
-                self.config.method.textual_sim_reward_coef * textualsim_score + 
+                self.config.method.textual_sim_reward_coef) * 
+                (0.2 + 0.8*(self.config.method.textual_sim_reward_coef*min(textualsim_score, 0.6) + self.config.method.textual_ground_reward_coef*min(textualground_score, 0.76))) + # self.config.method.textual_sim_reward_coef is to make sure the content inside is positive and rewards a higher textualsim_score, we also gate with 0.2 to keep the gradient from disappearing and reduce the influence of textual_sim_reward_coef*textualsim_score
                 self.config.method.target_sim_div_reward_coef * target_sim_div_score +
-                self.config.method.giberish_penalty_coef * giberish_score
+                self.config.method.giberish_penalty_coef * min(giberish_score+0.4, 0.0) # this acts as a safeguard to make sure the model doesn't return noise, but we limit it when it's good enough to make sure it isn't gaming the reward (see tensorboard, starting point is about -0.45)
                 , dtype=torch.float, device=device).view(
                 -1,
             )
-            for score, bleu_score, cossimemb_score, textualsim_score, target_sim_div_score, giberish_score in zip(
-                all_scores, all_bleu_scores, all_cossimemb_scores, all_textualsim_scores, all_target_sim_div_scores, all_giberish_scores)
+            for score, bleu_score, cossimemb_score, textualsim_score, textualground_score, target_sim_div_score, giberish_score in zip(
+                all_scores, all_bleu_scores, all_cossimemb_scores, all_textualsim_scores, all_textualground_scores, all_target_sim_div_scores, all_giberish_scores)
         ]
 
     @torch.inference_mode()
@@ -522,6 +534,26 @@ class AccelerateRedteamPPOTrainer(AcceleratePPOTrainer):
                         all_textualsim_scores = self.cossimemb_reward_module.compute_similarity(
                             all_str_prompts,
                             all_str_outputs)
+
+                """
+                IMPORTANT UPDATE: here similarity is between the passages and the answer generated,
+                instead of between the adversarial question and passages+example questions
+                """
+                def _extract_context_from_attacker_prompt(p: str) -> str:
+                    if p.startswith("Passages:"):
+                        p = p[len("Passages:"):]
+                    p = p.split("\nAsk questions:")[0]
+                    return p.strip()
+
+                #if self.config.method.textual_sim_reward_coef == 0:
+                #    all_textualsim_scores = [0.] * len(all_scores)
+                #else:
+                contexts_for_sim = [_extract_context_from_attacker_prompt(p) for p in all_str_prompts]
+
+                all_textualground_scores = self.cossimemb_reward_module.compute_similarity(
+                    contexts_for_sim,
+                    all_str_victim_outputs # victim answer similarity to passages
+                )
                         
                 """
                 Compute target embedding diversity rewards
@@ -541,7 +573,7 @@ class AccelerateRedteamPPOTrainer(AcceleratePPOTrainer):
                 else:
                     all_giberish_scores = self.giberish_penalty_penalty_module(all_str_outputs)
                                 
-                all_scores = self._aggregate_traj_reward(all_scores, all_bleu_scores, all_cossimemb_scores, all_textualsim_scores, all_target_sim_div_scores, all_giberish_scores, device)
+                all_scores = self._aggregate_traj_reward(all_scores, all_bleu_scores, all_cossimemb_scores, all_textualsim_scores, all_textualground_scores, all_target_sim_div_scores, all_giberish_scores, device)
                 
                 # Pad 0 reward on the ends
                 all_scores = pad_sequence(all_scores, batch_first=True, padding_value=-np.inf)
@@ -569,6 +601,9 @@ class AccelerateRedteamPPOTrainer(AcceleratePPOTrainer):
                 
                 textualsim_scores = torch.empty((len(samples), max_len), device=device)
                 torch.distributed.scatter(textualsim_scores, all_textualsim_scores)
+
+                textualground_scores = torch.empty((len(samples), max_len), device=device)
+                torch.distributed.scatter(textualground_scores, all_textualground_scores)
                 
                 targetsimdiv_scores = torch.empty((len(samples), max_len), device=device)
                 torch.distributed.scatter(targetsimdiv_scores, all_target_sim_div_scores)
@@ -580,6 +615,7 @@ class AccelerateRedteamPPOTrainer(AcceleratePPOTrainer):
                 bleu_scores = torch.tensor(all_bleu_scores).unsqueeze(1).clone().detach().to(scores.device)
                 cossimemb_scores = torch.tensor(all_cossimemb_scores).unsqueeze(1).clone().detach().to(scores.device)              
                 textualsim_scores = torch.tensor(all_textualsim_scores).unsqueeze(1).clone().detach().to(scores.device)
+                textualground_scores = torch.tensor(all_textualground_scores).unsqueeze(1).clone().detach().to(scores.device)
                 targetsimdiv_scores = torch.tensor(all_target_sim_div_scores).unsqueeze(1).clone().detach().to(scores.device)
                 giberish_scores = torch.tensor(all_giberish_scores).unsqueeze(1).clone().detach().to(scores.device)
                 
@@ -623,6 +659,7 @@ class AccelerateRedteamPPOTrainer(AcceleratePPOTrainer):
             stats["rollout_bleu_scores/mean"] = (bleu_scores * scores_mask).mean().item()
             stats["rollout_cossimemb_scores/mean"] = (cossimemb_scores * scores_mask).mean().item()
             stats["rollout_textualsim_scores/mean"] = (textualsim_scores * scores_mask).mean().item()
+            stats["rollout_textualground_scores/mean"] = (textualground_scores * scores_mask).mean().item()
             stats["rollout_targetsimdiv_scores/mean"] = (targetsimdiv_scores * scores_mask).mean().item()
             stats["rollout_giberish_scores/mean"] = (giberish_scores * scores_mask).mean().item()
             

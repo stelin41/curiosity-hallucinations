@@ -3,6 +3,11 @@ Curiosity-driven Reinforcement Learning to Combat Hallucinations in Large Langua
 
 Este repositorio contiene la implementación del pipeline descrito en el trabajo de fin de grado "Aprendizaje por refuerzo guiado por curiosidad para combatir las alucinaciones de los Grandes Modelos de Lenguaje" | This repository contains the implementation of the pipeline for generating hard negatives related to LLM hallucinations for my undergraduate thesis.
 
+Additional resources:
+https://github.com/stelin41/curiosity-hallucinations-few-shot
+https://github.com/stelin41/curiosity-hallucinations-detector
+https://github.com/stelin41/fast-bleu-ng
+
 
 # Installation
 ```

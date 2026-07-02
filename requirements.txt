@@ -15,3 +15,4 @@ bitsandbytes # not mandatory for all experiments
 
 lettucedetect
 tqdm
+torchtyping

@@ -31,9 +31,15 @@ curl http://ollama:11434/api/pull -d '{
 # NOTE: we might also need to download the model for prepare_dpo_dataset.py
 
 # by default it tries to use all avaliable GPUs
+
+# curiosity-driven reinforcement learning version
 #python experiments/rag_hallucinations/run_ppo_gpt2_llama_peft.py --mode local --gpus 0
-#python experiments/rag_hallucinations/run_ppo_gpt2_llama_peft_parallel.py --mode local --gpus 0 # this is what i usually run
+#python experiments/rag_hallucinations/run_ppo_gpt2_llama_peft_parallel.py --mode local --gpus 0
 python experiments/rag_hallucinations/run_ppo_gpt2_ollama_api_peft_parallel.py --mode local --gpus 0
 #python post_process/prepare_dpo_dataset.py
+
+# few-shot version
+export OLLAMA_URL='http://ollama:11434/v1'
+# python scripts/fewshot_generate_answers.py 
 
 tail -f /dev/null

@@ -4,7 +4,6 @@ Curiosity-driven Reinforcement Learning to Combat Hallucinations in Large Langua
 Este repositorio contiene la implementación del pipeline descrito en el trabajo de fin de grado "Aprendizaje por refuerzo guiado por curiosidad para combatir las alucinaciones de los Grandes Modelos de Lenguaje" | This repository contains the implementation of the pipeline for generating hard negatives related to LLM hallucinations for my undergraduate thesis.
 
 Additional resources:
-https://github.com/stelin41/curiosity-hallucinations-few-shot
 https://github.com/stelin41/curiosity-hallucinations-detector
 https://github.com/stelin41/fast-bleu-ng
 
@@ -21,7 +20,7 @@ The following are the basic steps to launch the experiments. The results will be
 
 You can play the hyperparameters in each script in the `experiments` directory.
 
-Edit `entrypoint.sh` to change what docker will run. Use `docker compose up -d` to run an experiment. It is recommended to use a GPU with 80GB VRAM or more.
+Edit `entrypoint.sh` to change what experiment docker will run. Use `docker compose up -d` to run an experiment. It is recommended to use a GPU with 80GB VRAM or more.
 
 ## Citation
 
